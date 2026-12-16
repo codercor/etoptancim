@@ -1,208 +1,50 @@
-# Katalog - E-Commerce Platform
+# Katalog
 
-Modern B2B e-commerce platform built with Next.js 16, Supabase, and TailwindCSS.
+A business-to-business storefront for managing products and orders in Turkish lira and US dollars. The Next.js application uses Supabase for authentication, PostgreSQL and file storage. The administration area covers the product catalog and order management.
 
-## Features
+## How exchange rates change
 
-- 🛒 Full e-commerce functionality (products, cart, orders)
-- 👤 User authentication & role-based access
-- 💱 Multi-currency support (USD/TRY) with auto-updating exchange rates
-- 📦 Admin panel for product & order management
-- 🐳 Docker-ready for easy deployment
+The [currency update script](scripts/update-currency.mjs) fetches the USD/TRY rate, deactivates existing active records and inserts the new rate in `exchange_rates`. These writes are separate. If insertion fails, check which rate is active before using the catalog again.
 
-## Tech Stack
+## Local development
 
-- **Frontend**: Next.js 16, React 19, TailwindCSS
-- **Backend**: Supabase (PostgreSQL, Auth, Storage)
-- **Deployment**: Docker, Docker Compose
+Use Node.js 20 or later and a development Supabase project with the application tables.
 
-## Quick Start (Development)
-
-### Prerequisites
-- Node.js 20+
-- npm or yarn
-- Docker & Docker Compose (for production)
-
-### Local Development
-
-1. **Clone the repository**
-   ```bash
-   git clone <your-repo-url>
-   cd katalog
-   ```
-
-2. **Install dependencies**
-   ```bash
-   npm install
-   ```
-
-3. **Set up environment variables**
-   ```bash
-   cp .env.example .env.local
-   # Edit .env.local with your Supabase credentials
-   ```
-
-4. **Run development server**
-   ```bash
-   npm run dev
-   ```
-
-5. **Open** [http://localhost:3000](http://localhost:3000)
-
-## Production Deployment (Docker)
-
-### Prerequisites
-- Docker Engine 20.10+
-- Docker Compose V2 (included with Docker Desktop/latest Docker Engine)
-
-### Setup Instructions
-
-1. **Clone repository on your VPS**
-   ```bash
-   git clone <your-repo-url>
-   cd katalog
-   ```
-
-2. **Create production environment file**
-   ```bash
-   cp .env.production.example .env.production
-   ```
-
-3. **Edit `.env.production`** with your production values:
-   ```bash
-   nano .env.production
-   ```
-   
-   **Important variables to set:**
-   - `POSTGRES_PASSWORD`: Strong database password
-   - `JWT_SECRET`: Random 32+ character string
-   - `SITE_URL`: Your production domain (e.g., https://yourdomain.com)
-   - `NEXT_PUBLIC_SUPABASE_URL`: http://kong:8000 (internal Docker network)
-   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`: Generate from Supabase
-   - `SUPABASE_SERVICE_ROLE_KEY`: Generate from Supabase
-   - `CRON_SECRET`: Random string for cron job security
-
-4. **Start all services**
-   ```bash
-   docker compose up -d
-   ```
-
-5. **Check service status**
-   ```bash
-   docker compose ps
-   ```
-
-6. **View logs**
-   ```bash
-   # All services
-   docker compose logs -f
-   
-   # Specific service
-   docker compose logs -f app
-   ```
-
-7. **Run database migrations** (first time only)
-   ```bash
-   # Access the database container
-   docker compose exec db psql -U postgres
-   
-   # Or run migrations from app container
-   docker compose exec app sh
-   # Then manually apply migrations or use Supabase CLI
-   ```
-
-### Access Your Application
-
-- **Application**: http://your-server-ip:3000
-- **Supabase API**: http://your-server-ip:8000
-
-### Recommended: Set up Nginx Reverse Proxy
-
-For production, use Nginx with SSL:
-
-```nginx
-server {
-    listen 80;
-    server_name yourdomain.com;
-    
-    location / {
-        proxy_pass http://localhost:3000;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection 'upgrade';
-        proxy_set_header Host $host;
-        proxy_cache_bypass $http_upgrade;
-    }
-}
+```sh
+git clone https://github.com/codercor/etoptancim.git
+cd etoptancim
+npm install
 ```
 
-Then set up SSL with Let's Encrypt:
-```bash
-sudo certbot --nginx -d yourdomain.com
+Create `.env.local` at the repository root. The [browser client](src/lib/supabase/client.ts) reads the public Supabase URL and anonymous key.
+
+| Setting | Scope |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase endpoint reachable from the browser |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public client key |
+| `NEXT_PUBLIC_SITE_URL` | Application URL, typically `http://localhost:3000` for development |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server and maintenance tasks only. Keep it out of the browser bundle and version control. |
+
+Run `npm run dev` and open [localhost:3000](http://localhost:3000). The [package scripts](package.json) also support `npm run lint` and `npm run build`.
+
+To update a **development database**, confirm the target in `.env.local` before running `node scripts/update-currency.mjs`. The command changes the active rate.
+
+## Docker Compose
+
+The [Compose file](docker-compose.yml) defines PostgreSQL, Kong, authentication, REST, realtime, storage and the application. The [Dockerfile](Dockerfile) builds the web service. The Compose stack needs additional service credentials and configuration beyond the client settings.
+
+Provide the Compose settings in an untracked environment file. Check the configuration without starting the services or printing the resolved secrets.
+
+```sh
+docker compose --env-file .env.production config --quiet
 ```
 
-## Useful Docker Commands
+Review warnings for missing variables, apply the application schema to your target database and check service URLs before starting the stack. The browser needs a reachable URL even when the server uses internal Docker hostnames.
 
-```bash
-# Stop all services
-docker compose down
-
-# Rebuild and restart
-docker compose up -d --build
-
-# View logs
-docker compose logs -f app
-
-# Execute command in container
-docker compose exec app sh
-
-# Update currency manually
-docker compose exec app node scripts/update-currency.mjs
-
-# Remove all data (dangerous!)
-docker compose down -v
-```
-
-## Currency Updates
-
-Currency exchange rates (USD/TRY) are automatically updated:
-- **Schedule**: Daily at 10:00 AM (UTC+3)
-- **Source**: https://latest.currency-api.pages.dev
-- **Manual update**: Run `node scripts/update-currency.mjs` inside app container
-
-## Troubleshooting
-
-### Container keeps restarting
-```bash
-# Check logs
-docker compose logs app
-
-# Common issues:
-# - Missing environment variables
-# - Database not ready
-# - Port already in use
-```
-
-### Database connection failed
-```bash
-# Ensure database is healthy
-docker compose ps
-
-# Restart database
-docker compose restart db
-
-# Check database logs
-docker compose logs db
-```
-
-### Cannot access application
-```bash
-# Check if port 3000 is open
-sudo ufw allow 3000
-
-# Check Docker network
-docker network ls
-docker network inspect katalog-network
+```sh
+docker compose --env-file .env.production up -d
+docker compose --env-file .env.production ps
+docker compose --env-file .env.production logs -f app
 ```
 
 ## License
